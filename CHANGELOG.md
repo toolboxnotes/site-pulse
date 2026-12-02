@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.3.11 — 2026-11-25
+- Changed: IndexNow now sends only pages that are new or whose sitemap `lastmod` is newer than the last submission. Resubmitting unchanged pages does not help them get indexed. The manual button is now **Submit new or changed pages now**, and the result shows how many unchanged pages were skipped.
+
 ## 1.3.10 — 2026-11-21
 - Fixed: signing in to Google failed with "127.0.0.1 refused to connect". While the window showed Google's sign-in pages it was not connected to Site Pulse, so the app quit after 5 seconds and Google's redirect back found nothing listening. Site Pulse now stays running during a sign-in (up to 10 minutes) and for 30 seconds after Google sends you back.
 

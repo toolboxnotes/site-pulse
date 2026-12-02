@@ -6,6 +6,8 @@ Site Pulse is a small desktop app for Windows and macOS. Once a day it checks th
 
 Made by **[Toolbox Notes](https://toolboxnotes.com/)** — a blog of free, practical tools and guides ([English](https://toolboxnotes.com/en/) · [Korean](https://toolboxnotes.com/ko/)).
 
+**Full guide with screenshots:** [Site Pulse: a free daily website health check](https://toolboxnotes.com/en/posts/site-pulse-website-monitor/) · [한국어](https://toolboxnotes.com/ko/posts/site-pulse-website-monitor/)
+
 ## Download
 
 **[Download the latest version →](https://github.com/toolboxnotes/site-pulse/releases/latest)**
@@ -205,6 +207,7 @@ SITEPULSE_FAKE_API=http://127.0.0.1:9910 SITEPULSE_DATA=/tmp/sitepulse-demo go r
 
 ## More from Toolbox Notes
 
+- [Site Pulse guide: setup, AdSense checklist, indexing and keywords](https://toolboxnotes.com/en/posts/site-pulse-website-monitor/) · [한국어](https://toolboxnotes.com/ko/posts/site-pulse-website-monitor/)
 - [All free tools](https://toolboxnotes.com/en/tools/) · [무료 도구 모음](https://toolboxnotes.com/ko/tools/)
 - [Site Lens: IP lookup, domain Whois and website traffic checker](https://toolboxnotes.com/en/posts/site-lens-domain-ip-lookup/) · [한국어](https://toolboxnotes.com/ko/posts/site-lens-domain-ip-lookup/)
 - [PDF Toolbox: free offline PDF converter](https://toolboxnotes.com/en/posts/offline-pdf-toolbox/) · [한국어](https://toolboxnotes.com/ko/posts/offline-pdf-toolbox/)
