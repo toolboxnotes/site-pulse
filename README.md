@@ -59,7 +59,7 @@ All versions and changes: [Releases](https://github.com/toolboxnotes/site-pulse/
 
 **Pages**
 - Index tracking: finds new pages in your sitemap and checks every day whether Google has indexed them; resubmits the sitemap to Search Console automatically when new pages appear
-- IndexNow: notify Bing, Naver and others about new pages instantly
+- IndexNow: notify Bing, Naver and others about new pages instantly; see whether Naver accepted them and send older pages to Naver
 - Broken-link scan: 404s, redirect chains and slow pages, with the pages that link to them
 
 **AdSense readiness checklist**

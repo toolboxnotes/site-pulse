@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.13 — 2026-12-30
+- New: the **Indexing** tab shows Naver's own result for the last IndexNow send (accepted or the error), and the date Naver accepted each page. Before, a failure at Naver was only written to the log.
+- New: **Send pages to Naver** sends every page Naver has not received yet, including pages submitted before 1.3.12 and pages Naver rejected. It contacts only Naver.
+
 ## 1.3.12 — 2026-12-30
 - Changed: IndexNow now also sends new and changed pages straight to Naver (`searchadvisor.naver.com/indexnow`), not only to the shared endpoint `api.indexnow.org`. The shared endpoint is meant to pass URLs on to every IndexNow engine, but there was no sign of them reaching Naver. A send counts as done when either endpoint accepts it; a failure at one of them is written to the log.
 

@@ -795,6 +795,13 @@ func (a *App) handlePages(w http.ResponseWriter, r *http.Request) {
 		okv, why := indexNowVerified(ctx, s, key)
 		in["keyUrl"], in["verified"], in["why"] = indexNowKeyURL(s, key), okv, why
 	}
+	naverPending := 0
+	for _, p := range ps.Pages {
+		if needsNaver(p) {
+			naverPending++
+		}
+	}
+	in["naverLast"], in["naverPending"] = ps.NaverLast, naverPending
 	gsc := map[string]any{"canSubmit": a.canSubmitSitemaps(), "submitted": ps.SitemapSubmitted, "files": ps.SitemapFiles}
 	writeJSONResp(w, 200, map[string]any{"updated": ps.Updated, "pages": rows, "summary": pageSummary(ps), "indexNow": in, "gscSitemaps": gsc})
 }
@@ -882,8 +889,9 @@ func (a *App) handleIndexNowKeyFile(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) handleIndexNowSubmit(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Site string   `json:"site"`
-		URLs []string `json:"urls"`
+		Site  string   `json:"site"`
+		URLs  []string `json:"urls"`
+		Naver bool     `json:"naver"` // send only to Naver, every page Naver has not received yet
 	}
 	json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&in)
 	s, ok := a.siteByID(in.Site)
@@ -907,6 +915,12 @@ func (a *App) handleIndexNowSubmit(w http.ResponseWriter, r *http.Request) {
 	skipped := 0
 	if len(urls) == 0 { // default: pages Google hasn't indexed yet that are new or changed since the last IndexNow send
 		for u, p := range ps.Pages {
+			if in.Naver { // Google's index status says nothing about Naver
+				if needsNaver(p) {
+					urls = append(urls, u)
+				}
+				continue
+			}
 			if p.Removed != "" || p.Verdict == "PASS" {
 				continue
 			}
@@ -921,21 +935,33 @@ func (a *App) handleIndexNowSubmit(w http.ResponseWriter, r *http.Request) {
 		writeJSONResp(w, 200, map[string]any{"ok": true, "count": 0, "skipped": skipped})
 		return
 	}
-	if err := indexNowSubmit(ctx, s, key, urls); err != nil {
-		errResp(w, 502, err)
-		return
+	var naverErr, err error
+	if in.Naver {
+		naverErr = naverSubmit(ctx, s, key, urls)
+		err = naverErr
+	} else {
+		naverErr, err = indexNowSubmit(ctx, s, key, urls)
 	}
 	today := dateStr(time.Now())
 	pagesMu.Lock()
 	ps = a.loadPages(s.ID)
-	for _, u := range urls {
-		if p := ps.Pages[u]; p != nil {
-			p.Submitted = today
+	ps.recordNaver(urls, naverErr)
+	if err == nil && !in.Naver {
+		for _, u := range urls {
+			if p := ps.Pages[u]; p != nil {
+				p.Submitted = today
+			}
 		}
 	}
 	writeJSON(a.pagesPath(s.ID), ps)
+	last := ps.NaverLast
 	pagesMu.Unlock()
-	writeJSONResp(w, 200, map[string]any{"ok": true, "count": len(urls), "skipped": skipped})
+	if err != nil {
+		errResp(w, 502, err)
+		return
+	}
+	log.Printf("IndexNow: sent %d page(s) for %s (manual, Naver only: %v, Naver accepted: %v)", len(urls), s.ID, in.Naver, naverErr == nil)
+	writeJSONResp(w, 200, map[string]any{"ok": true, "count": len(urls), "skipped": skipped, "naver": last})
 }
 
 // handleTrack adds or removes a tracked query and backfills 90 days for a new one.

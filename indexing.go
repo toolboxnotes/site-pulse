@@ -28,6 +28,7 @@ type PageTrack struct {
 	LastCrawl string `json:"lastCrawl,omitempty"`
 	IndexedOn string `json:"indexedOn,omitempty"` // first date seen as indexed
 	Submitted string `json:"submitted,omitempty"` // IndexNow submission date
+	Naver     string `json:"naver,omitempty"`     // date Naver accepted it (sent to Naver directly)
 }
 
 type PageStore struct {
@@ -36,6 +37,15 @@ type PageStore struct {
 	// last time the sitemaps were resubmitted to Search Console (date) and which files
 	SitemapSubmitted string   `json:"sitemapSubmitted,omitempty"`
 	SitemapFiles     []string `json:"sitemapFiles,omitempty"`
+	// result of the last send to Naver's IndexNow endpoint
+	NaverLast *NaverSend `json:"naverLast,omitempty"`
+}
+
+type NaverSend struct {
+	Time  string `json:"time"`
+	Count int    `json:"count"`
+	OK    bool   `json:"ok"`
+	Error string `json:"error,omitempty"`
 }
 
 var pagesMu sync.Mutex
@@ -61,14 +71,20 @@ const (
 // needsIndexNow: IndexNow is only for new or changed pages. Sending the same unchanged
 // URL again does not speed up crawling and can make search engines trust the pings less,
 // so a page is sent only if it was never sent, or its sitemap lastmod is newer than the last send.
-func needsIndexNow(p *PageTrack) bool {
-	if p == nil || p.Removed != "" {
+func needsIndexNow(p *PageTrack) bool { return p != nil && needsSend(p, p.Submitted) }
+
+// needsNaver is the same rule for Naver alone. Pages sent before Site Pulse contacted Naver
+// directly (or while Naver was failing) have no Naver date, so they can be sent later.
+func needsNaver(p *PageTrack) bool { return p != nil && needsSend(p, p.Naver) }
+
+func needsSend(p *PageTrack, sent string) bool {
+	if p.Removed != "" {
 		return false
 	}
-	if p.Submitted == "" {
+	if sent == "" {
 		return true
 	}
-	return len(p.LastMod) >= 10 && p.LastMod[:10] > p.Submitted
+	return len(p.LastMod) >= 10 && p.LastMod[:10] > sent
 }
 
 // trackPages updates the page list from the sitemap and inspects a batch of pages.
@@ -172,7 +188,9 @@ func (a *App) trackPages(ctx context.Context, s Site, tok string, canInspect boo
 	}
 	if key != "" && len(send) > 0 {
 		if ok, _ := indexNowVerified(ctx, s, key); ok {
-			if err := indexNowSubmit(ctx, s, key, send); err == nil {
+			naverErr, err := indexNowSubmit(ctx, s, key, send)
+			ps.recordNaver(send, naverErr)
+			if err == nil {
 				for _, u := range send {
 					ps.Pages[u].Submitted = today
 				}
@@ -268,31 +286,53 @@ var (
 	indexNowNaverEndpoint = "https://searchadvisor.naver.com/indexnow"
 )
 
-// indexNowSubmit sends the URLs to the shared endpoint and to Naver. It fails only if both
-// fail; a failure at one of them is logged.
-func indexNowSubmit(ctx context.Context, s Site, key string, urls []string) error {
+// indexNowPost sends the URLs to one endpoint; a failure is logged under its name.
+func indexNowPost(ctx context.Context, name, endpoint string, s Site, key string, urls []string) error {
 	u, err := url.Parse(s.URL)
 	if err != nil {
 		return err
 	}
-	var errs []string
-	for _, ep := range []struct{ name, url string }{{"IndexNow", indexNowEndpoint}, {"Naver", indexNowNaverEndpoint}} {
-		var epErr error
-		for i := 0; i < len(urls) && epErr == nil; i += 10000 {
-			batch := urls[i:min(len(urls), i+10000)]
-			body := map[string]any{"host": u.Hostname(), "key": key, "keyLocation": indexNowKeyURL(s, key), "urlList": batch}
-			// 200 and 202 are both success; doJSON treats <300 as success
-			epErr = doJSON(ctx, "", "POST", ep.url, body, nil)
+	for i := 0; i < len(urls); i += 10000 {
+		batch := urls[i:min(len(urls), i+10000)]
+		body := map[string]any{"host": u.Hostname(), "key": key, "keyLocation": indexNowKeyURL(s, key), "urlList": batch}
+		// 200 and 202 are both success; doJSON treats <300 as success
+		if err := doJSON(ctx, "", "POST", endpoint, body, nil); err != nil {
+			log.Printf("IndexNow: %s endpoint failed for %s: %v", name, s.ID, err)
+			return err
 		}
-		if epErr != nil {
-			log.Printf("IndexNow: %s endpoint failed for %s: %v", ep.name, s.ID, epErr)
-			errs = append(errs, ep.name+": "+shortErr(epErr))
-		}
-	}
-	if len(errs) == 2 {
-		return errors.New(strings.Join(errs, "; "))
 	}
 	return nil
+}
+
+func naverSubmit(ctx context.Context, s Site, key string, urls []string) error {
+	return indexNowPost(ctx, "Naver", indexNowNaverEndpoint, s, key, urls)
+}
+
+// indexNowSubmit sends the URLs to the shared endpoint and to Naver. err is set only if both
+// fail; naverErr is Naver's own result.
+func indexNowSubmit(ctx context.Context, s Site, key string, urls []string) (naverErr, err error) {
+	sharedErr := indexNowPost(ctx, "IndexNow", indexNowEndpoint, s, key, urls)
+	naverErr = naverSubmit(ctx, s, key, urls)
+	if sharedErr != nil && naverErr != nil {
+		err = errors.New("IndexNow: " + shortErr(sharedErr) + "; Naver: " + shortErr(naverErr))
+	}
+	return naverErr, err
+}
+
+// recordNaver stores the result of a send to Naver: the last result for the site and, if
+// Naver accepted it, the date on each page.
+func (ps *PageStore) recordNaver(urls []string, err error) {
+	now := time.Now()
+	ps.NaverLast = &NaverSend{Time: now.Format(time.RFC3339), Count: len(urls), OK: err == nil}
+	if err != nil {
+		ps.NaverLast.Error = shortErr(err)
+		return
+	}
+	for _, u := range urls {
+		if p := ps.Pages[u]; p != nil {
+			p.Naver = dateStr(now)
+		}
+	}
 }
 
 // resubmitSitemaps submits the site's sitemap files to its Search Console property.

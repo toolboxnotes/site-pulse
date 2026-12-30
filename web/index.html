@@ -335,6 +335,9 @@ const I18N = {
  in_not_verified:["Key file not found on the site yet","사이트에서 키 파일을 아직 찾지 못했습니다","网站上还没找到密钥文件"], in_verify:["Check again","다시 확인","重新检查"], in_verified:["IndexNow is active","IndexNow 사용 중","IndexNow 已启用"],
  in_auto:["New pages and pages with a newer lastmod are submitted automatically during the daily check.","새 페이지와 lastmod가 바뀐 페이지는 매일 확인할 때 자동으로 제출됩니다.","新页面和 lastmod 有变化的页面会在每天检查时自动提交。"], in_submit_all:["Submit new or changed pages now","새·수정된 페이지 지금 제출","立即提交新增或修改的页面"], in_submitted:["Submitted {n} pages","{n}개 페이지 제출","已提交 {n} 个页面"],
  in_skipped:["{n} pages were already sent and have not changed since — skipped (resending unchanged pages does not help)","{n}개는 이미 제출했고 그 뒤로 바뀌지 않아 건너뛰었습니다 (바뀌지 않은 페이지를 다시 보내도 도움이 되지 않습니다)","{n} 个页面已提交过且之后没有修改，已跳过（重复提交未修改的页面没有帮助）"],
+ nv_ok:["Naver accepted {n} pages","네이버가 {n}개 페이지를 접수했습니다","Naver 已接受 {n} 个页面"], nv_fail:["Naver did not accept the last send ({n} pages): {e}","네이버가 마지막 제출({n}개 페이지)을 접수하지 않았습니다: {e}","Naver 没有接受上次提交（{n} 个页面）：{e}"],
+ nv_none:["Nothing sent to Naver yet","아직 네이버에 보낸 페이지가 없습니다","还没有向 Naver 提交过"], nv_send:["Send {n} pages to Naver","{n}개 페이지를 네이버에 보내기","补发 {n} 个页面给 Naver"], nv_done:["Naver has every page","모든 페이지를 네이버에 보냈습니다","所有页面都已提交给 Naver"],
+ nv_help:["“Accepted” means Naver received the addresses. Naver decides whether and when to index them.","‘접수’는 네이버가 주소를 받았다는 뜻입니다. 색인 여부와 시기는 네이버가 결정합니다.","“已接受”表示 Naver 收到了网址，是否收录、何时收录由 Naver 决定。"],
  in_nothing:["Nothing to send: no new or changed pages since the last IndexNow submission","보낼 페이지가 없습니다: 마지막 IndexNow 제출 뒤 새로 생기거나 바뀐 페이지가 없습니다","没有需要提交的页面：上次 IndexNow 提交后没有新增或修改的页面"],
  a_new_not_indexed:["{n} new pages are still not in Google after 7 days","새 페이지 {n}개가 7일이 지나도 Google에 색인되지 않았습니다","{n} 个新页面超过 7 天还没被 Google 收录"],
  fix_new_not_indexed:["Open Pages → Indexing and click “Request indexing” for them. Also link to new posts from the homepage or related articles.","페이지 → 색인에서 ‘색인 요청’을 누르세요. 홈이나 관련 글에서 새 글로 링크도 걸어 주세요.","到 页面 → 收录跟踪 点“请求收录”。也在首页或相关文章里加上指向新文章的链接。"],
@@ -1243,6 +1246,10 @@ async function renderIndexTab(el){
   if(!inw.key) html += `<button class="btn primary" id="inKey">${t('in_setup')}</button>`;
   else if(!inw.verified) html += `<ol class="small" style="margin:0 0 10px;padding-left:18px;line-height:1.9"><li>${t('in_step1')} <a class="btn sm" href="/api/indexnow/keyfile" download>${t('in_download',{f:inw.key+'.txt'})}</a></li><li>${t('in_step2')} <a href="${esc(inw.keyUrl)}" target="_blank" rel="noopener" class="mono">${esc(inw.keyUrl)}</a></li><li>${t('in_step3')}</li></ol><div class="row">${stDot('warn', t('in_not_verified'))}<button class="btn sm" id="inCheck">${t('in_verify')}</button></div>`;
   else html += `<div class="row">${stDot('good', t('in_verified'))}<span class="small muted">${t('in_auto')}</span><span class="grow"></span><button class="btn" id="inSubmit">${t('in_submit_all')}</button></div>`;
+  if(inw.key && inw.verified){
+    const nl = inw.naverLast, np = inw.naverPending||0;
+    html += `<div class="row" style="margin-top:10px">${!nl ? stDot('na', t('nv_none')) : nl.ok ? stDot('good', t('nv_ok',{n:nl.count})) : stDot('bad', t('nv_fail',{n:nl.count,e:nl.error||''}))}${nl?`<span class="small muted">${esc(new Date(nl.time).toLocaleString(locale(),{dateStyle:"medium",timeStyle:"short"}))}</span>`:''}<span class="grow"></span>${np?`<button class="btn" id="nvSubmit">${t('nv_send',{n:np})}</button>`:rows.length?`<span class="small muted">${t('nv_done')}</span>`:''}</div><p class="small muted" style="margin:6px 0 0">${t('nv_help')}</p>`;
+  }
   html += `</div>`;
   // Google Search Console: sitemap resubmission + per-page help
   if(gsc){
@@ -1259,7 +1266,7 @@ async function renderIndexTab(el){
       const st = status(p); const cls = {indexed:'good', notindexed: ageDays(p)>7?'bad':'warn', unchecked:'na', removed:'na'}[st];
       return `<tr><td class="mono" style="word-break:break-all"><a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.url)}</a>${!p.initial&&ageDays(p)<=14?` <span class="tag">${t('new_q')}</span>`:''}</td>
         <td class="small">${p.initial?'—':esc(fmtDate(p.firstSeen))+'<div class="muted">'+t('pg_days',{n:ageDays(p)})+'</div>'}</td>
-        <td>${stDot(cls, t('pgs_'+st))}${p.coverage&&st!=='indexed'?`<div class="small muted">${esc(p.coverage)}</div>`:''}${p.submitted?`<div class="small muted">IndexNow ${esc(fmtDate(p.submitted))}</div>`:''}</td>
+        <td>${stDot(cls, t('pgs_'+st))}${p.coverage&&st!=='indexed'?`<div class="small muted">${esc(p.coverage)}</div>`:''}${p.submitted?`<div class="small muted">IndexNow ${esc(fmtDate(p.submitted))}</div>`:''}${p.naver?`<div class="small muted">Naver ${esc(fmtDate(p.naver))}</div>`:''}</td>
         <td class="small">${p.lastCrawl?esc(new Date(p.lastCrawl).toLocaleDateString(locale())):'—'}</td>
         <td>${gsc&&st!=='indexed'&&st!=='removed'?`<button class="btn sm" data-req="${esc(p.url)}">${t('pg_request')} ↗</button>`:''}</td></tr>`; }).join('')}</tbody></table></div>`;
   html += `</div>`;
@@ -1273,7 +1280,8 @@ async function renderIndexTab(el){
   el.querySelectorAll('[data-req]').forEach(b=>b.addEventListener('click', async ()=>{ await copy(b.dataset.req); toast(t('gs_copied')); window.open(gscHome, '_blank', 'noopener'); }));
   $('#gsCopyAll',el)?.addEventListener('click', async ()=>{ const us = rows.filter(p=>!p.removed && status(p)!=='indexed').map(p=>p.url); await copy(us.join('\n')); toast(t('gs_copied_all',{n:us.length})); });
   $('#gsSubmit',el)?.addEventListener('click', async e=>{ e.target.disabled=true; e.target.innerHTML=`<span class="spin"></span> ${t('loading')}`; try{ const r = await api('/api/gsc/sitemaps/submit',{method:'POST',json:{site:site.id}}); toast(t('gs_submitted',{n:(r.files||[]).length})); }catch(err){ toast(/need_gsc_write/.test(err.message)?t('gs_need_scope'):t('err',{e:err.message})); } renderIndexTab(el); });
-  $('#inSubmit',el)?.addEventListener('click', async e=>{ e.target.disabled=true; try{ const r = await api('/api/indexnow/submit',{method:'POST',json:{site:site.id}}); toast(r.count ? t('in_submitted',{n:r.count}) + (r.skipped ? ' · ' + t('in_skipped',{n:r.skipped}) : '') : t('in_nothing')); }catch(err){ toast(t('err',{e:err.message})); } renderIndexTab(el); });
+  $('#inSubmit',el)?.addEventListener('click', async e=>{ e.target.disabled=true; try{ const r = await api('/api/indexnow/submit',{method:'POST',json:{site:site.id}}); toast(r.count ? t('in_submitted',{n:r.count}) + (r.skipped ? ' · ' + t('in_skipped',{n:r.skipped}) : '') + (r.naver && !r.naver.ok ? ' · ' + t('nv_fail',{n:r.naver.count,e:r.naver.error||''}) : '') : t('in_nothing')); }catch(err){ toast(t('err',{e:err.message})); } renderIndexTab(el); });
+  $('#nvSubmit',el)?.addEventListener('click', async e=>{ e.target.disabled=true; e.target.innerHTML=`<span class="spin"></span> ${t('loading')}`; try{ const r = await api('/api/indexnow/submit',{method:'POST',json:{site:site.id,naver:true}}); toast(r.count ? t('nv_ok',{n:r.count}) : t('nv_done')); }catch(err){ toast(t('err',{e:err.message})); } renderIndexTab(el); });
 }
 async function renderTopTab(el){
   const site = (S.sites||[]).find(x=>x.id===view.pgSite);

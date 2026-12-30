@@ -10,7 +10,7 @@ import (
 	"sync"
 )
 
-const appVersion = "1.3.12"
+const appVersion = "1.3.13"
 
 // ---------- data directory ----------
 
