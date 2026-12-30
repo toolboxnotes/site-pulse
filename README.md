@@ -136,7 +136,7 @@ Settings → Sites → enter the homepage URL and click **Auto-match**: Site Pul
 
 ## Your keys and privacy
 
-- Keys, tokens and data are stored **only** in the data folder on your computer. Nothing is sent anywhere except to Google, Bing, the RDAP registries, IndexNow and your own websites.
+- Keys, tokens and data are stored **only** in the data folder on your computer. Nothing is sent anywhere except to Google, Bing, the RDAP registries, IndexNow (including Naver's IndexNow endpoint) and your own websites.
 - This repository contains **no keys**. The test server in `test/fakeapi` uses obviously fake values.
 - The settings export file is always encrypted with a password you choose (PBKDF2-SHA256, 600,000 rounds → AES-256-GCM). The Google sign-in is left out unless you tick the box. Keep the file and the password apart, and delete the file after moving.
 

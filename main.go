@@ -148,7 +148,7 @@ func main() {
 		googleAuthURL, googleTokenURL, googleRevokeURL = f+"/o/oauth2/v2/auth", f+"/token", f+"/revoke"
 		googleUserinfoURL, gaAdminBase, gaDataBase = f+"/userinfo", f+"/gaadmin", f+"/gadata"
 		gscBase, gscInspect, adsenseBase = f+"/gsc", f+"/inspect", f+"/adsense"
-		bingBase, rdapBase, indexNowEndpoint = f+"/bing", f+"/rdap/", f+"/indexnow"
+		bingBase, rdapBase, indexNowEndpoint, indexNowNaverEndpoint = f+"/bing", f+"/rdap/", f+"/indexnow", f+"/naver/indexnow"
 		psiBase = f + "/psi"
 	}
 

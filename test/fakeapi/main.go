@@ -246,6 +246,11 @@ func main() {
 		log.Printf("indexnow: %s", b)
 		w.WriteHeader(202)
 	})
+	mux.HandleFunc("/naver/indexnow", func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		log.Printf("naver indexnow: %s", b)
+		w.WriteHeader(200)
+	})
 	mux.HandleFunc("/psi", func(w http.ResponseWriter, r *http.Request) {
 		sc := 0.91
 		if r.URL.Query().Get("strategy") == "mobile" {

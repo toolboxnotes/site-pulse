@@ -1,6 +1,13 @@
 package main
 
-import "testing"
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"sync"
+	"testing"
+)
 
 func TestNeedsIndexNow(t *testing.T) {
 	cases := []struct {
@@ -18,5 +25,51 @@ func TestNeedsIndexNow(t *testing.T) {
 		if got := needsIndexNow(c.p); got != c.want {
 			t.Errorf("case %d: got %v want %v", i, got, c.want)
 		}
+	}
+}
+
+func TestIndexNowSubmitSendsToNaverToo(t *testing.T) {
+	var mu sync.Mutex
+	got := map[string]int{}
+	naverStatus := 200
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Host    string   `json:"host"`
+			Key     string   `json:"key"`
+			URLList []string `json:"urlList"`
+		}
+		json.NewDecoder(r.Body).Decode(&body)
+		mu.Lock()
+		got[r.URL.Path] += len(body.URLList)
+		mu.Unlock()
+		if body.Host != "example.com" || body.Key != "k123" {
+			w.WriteHeader(400)
+			return
+		}
+		if r.URL.Path == "/naver" {
+			w.WriteHeader(naverStatus)
+			return
+		}
+		w.WriteHeader(202)
+	}))
+	defer srv.Close()
+	oldA, oldN := indexNowEndpoint, indexNowNaverEndpoint
+	indexNowEndpoint, indexNowNaverEndpoint = srv.URL+"/shared", srv.URL+"/naver"
+	defer func() { indexNowEndpoint, indexNowNaverEndpoint = oldA, oldN }()
+
+	s := Site{ID: "ex", URL: "https://example.com/"}
+	urls := []string{"https://example.com/a/", "https://example.com/b/"}
+	if err := indexNowSubmit(context.Background(), s, "k123", urls); err != nil {
+		t.Fatal(err)
+	}
+	if got["/shared"] != 2 || got["/naver"] != 2 {
+		t.Fatalf("sent %v, want 2 URLs to each endpoint", got)
+	}
+	naverStatus = 500 // one endpoint down: still counts as sent
+	if err := indexNowSubmit(context.Background(), s, "k123", urls); err != nil {
+		t.Fatalf("one failing endpoint should not fail the send: %v", err)
+	}
+	if err := indexNowSubmit(context.Background(), s, "wrong", urls); err == nil {
+		t.Fatal("both endpoints rejected the key: want an error")
 	}
 }

@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.3.12 — 2026-12-30
+- Changed: IndexNow now also sends new and changed pages straight to Naver (`searchadvisor.naver.com/indexnow`), not only to the shared endpoint `api.indexnow.org`. The shared endpoint is meant to pass URLs on to every IndexNow engine, but there was no sign of them reaching Naver. A send counts as done when either endpoint accepts it; a failure at one of them is written to the log.
+
 ## 1.3.11 — 2026-11-25
 - Changed: IndexNow now sends only pages that are new or whose sitemap `lastmod` is newer than the last submission. Resubmitting unchanged pages does not help them get indexed. The manual button is now **Submit new or changed pages now**, and the result shows how many unchanged pages were skipped.
 

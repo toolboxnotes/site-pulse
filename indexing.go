@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"log"
 	"net/url"
@@ -259,20 +260,37 @@ func indexNowVerified(ctx context.Context, s Site, key string) (bool, string) {
 	return true, ""
 }
 
-var indexNowEndpoint = "https://api.indexnow.org/indexnow"
+// IndexNow endpoints. The shared endpoint passes URLs on to the other IndexNow engines, but
+// Naver is also sent the same list directly, so new pages reach Naver even if that sharing
+// is slow or skipped.
+var (
+	indexNowEndpoint      = "https://api.indexnow.org/indexnow"
+	indexNowNaverEndpoint = "https://searchadvisor.naver.com/indexnow"
+)
 
+// indexNowSubmit sends the URLs to the shared endpoint and to Naver. It fails only if both
+// fail; a failure at one of them is logged.
 func indexNowSubmit(ctx context.Context, s Site, key string, urls []string) error {
 	u, err := url.Parse(s.URL)
 	if err != nil {
 		return err
 	}
-	for i := 0; i < len(urls); i += 10000 {
-		batch := urls[i:min(len(urls), i+10000)]
-		body := map[string]any{"host": u.Hostname(), "key": key, "keyLocation": indexNowKeyURL(s, key), "urlList": batch}
-		if err := doJSON(ctx, "", "POST", indexNowEndpoint, body, nil); err != nil {
+	var errs []string
+	for _, ep := range []struct{ name, url string }{{"IndexNow", indexNowEndpoint}, {"Naver", indexNowNaverEndpoint}} {
+		var epErr error
+		for i := 0; i < len(urls) && epErr == nil; i += 10000 {
+			batch := urls[i:min(len(urls), i+10000)]
+			body := map[string]any{"host": u.Hostname(), "key": key, "keyLocation": indexNowKeyURL(s, key), "urlList": batch}
 			// 200 and 202 are both success; doJSON treats <300 as success
-			return err
+			epErr = doJSON(ctx, "", "POST", ep.url, body, nil)
 		}
+		if epErr != nil {
+			log.Printf("IndexNow: %s endpoint failed for %s: %v", ep.name, s.ID, epErr)
+			errs = append(errs, ep.name+": "+shortErr(epErr))
+		}
+	}
+	if len(errs) == 2 {
+		return errors.New(strings.Join(errs, "; "))
 	}
 	return nil
 }
