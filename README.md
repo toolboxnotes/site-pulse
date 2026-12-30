@@ -163,6 +163,8 @@ This produces:
 - `dist/Site Pulse.exe` — Windows (amd64, no console window)
 - `dist/Site-Pulse-Mac.zip` — macOS app, Apple Silicon and Intel
 
+Publishing a GitHub release with a tag such as `v1.3.13` builds both packages from that tag and adds them to the release (`.github/workflows/release-assets.yml`). The tag must match `appVersion` in `store.go`.
+
 The Windows icon and version info come from `rsrc_windows_amd64.syso`, generated from `build/app.rc` (e.g. with `llvm-rc` + `llvm-cvtres`) when the icon or version changes.
 
 Run from source for development:

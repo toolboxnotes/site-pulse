@@ -1,3 +1,5 @@
+# Publishing a release builds the Windows and macOS packages from its tag (unless the
+# versioned zips were already uploaded by hand) and adds them to the release.
 # Every release gets two copies of each download:
 #   versioned name (e.g. App-Windows-v1.2.3.zip)  -> for that exact version
 #   fixed name     (e.g. App-Windows.zip)         -> always the newest via
@@ -28,6 +30,36 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.release.tag_name || inputs.tag }}
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.x"
+          cache: false
+
+      - name: Build packages if the release has none
+        run: |
+          set -euo pipefail
+          ver="${TAG#v}"
+          win="Site-Pulse-Windows-v$ver.zip"
+          mac="Site-Pulse-Mac-v$ver.zip"
+          have="$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
+          if grep -qxF "$win" <<<"$have" && grep -qxF "$mac" <<<"$have"; then
+            echo "Packages already uploaded"
+            exit 0
+          fi
+          if ! grep -qF "const appVersion = \"$ver\"" store.go; then
+            echo "::error::Tag $TAG does not match appVersion in store.go"
+            exit 1
+          fi
+          go vet ./...
+          go test -run 'Test[^R]' ./...
+          ./build.sh
+          mkdir -p pkg
+          cp dist/Site-Pulse-Mac.zip "pkg/$mac"
+          zip -j "pkg/$win" "dist/Site Pulse.exe" docs/README.txt THIRD-PARTY-LICENSES.txt
+          for f in "$win" "$mac"; do
+            grep -qxF "$f" <<<"$have" || gh release upload "$TAG" "pkg/$f" -R "$GITHUB_REPOSITORY"
+          done
 
       - name: Upload fixed-name copies
         run: |
