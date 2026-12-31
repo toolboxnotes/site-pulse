@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.14 — 2026-12-31
+- Changed: the keyword table is sorted by impressions, and by position when impressions are equal. Click a column title (query, clicks, impressions, CTR, position) to sort by it; click again to reverse. The choice is remembered.
+- Fixed: only the first 200 queries were loaded. Google returns queries with equal clicks in alphabetical order, so on a site with few clicks and more than 200 queries, those late in the alphabet (such as Korean ones) could be missing. Up to 5,000 are now loaded and the top 500 in the chosen order are shown.
+
 ## 1.3.13 — 2026-12-30
 - New: the **Indexing** tab shows Naver's own result for the last IndexNow send (accepted or the error), and the date Naver accepted each page. Before, a failure at Naver was only written to the log.
 - New: **Send pages to Naver** sends every page Naver has not received yet, including pages submitted before 1.3.12 and pages Naver rejected. It contacts only Naver.

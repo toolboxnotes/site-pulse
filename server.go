@@ -565,7 +565,7 @@ func (a *App) handleGSCQueries(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	limit, _ := strconv.Atoi(q.Get("limit"))
-	if limit <= 0 || limit > 1000 {
+	if limit <= 0 || limit > 5000 {
 		limit = 100
 	}
 	body := map[string]any{"startDate": q.Get("start"), "endDate": q.Get("end"),

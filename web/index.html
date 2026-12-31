@@ -71,6 +71,9 @@ th{font-weight:600;color:var(--ink2);font-size:12px;white-space:nowrap}
 td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 tbody tr:hover{background:var(--hover)}
 .tablewrap{overflow-x:auto}
+.thsort{all:unset;cursor:pointer;white-space:nowrap}
+.thsort:hover,.thsort.on{color:var(--ink)}
+.thsort:focus-visible{outline:2px solid currentColor;outline-offset:2px;border-radius:3px}
 .delta{font-size:12px;display:block}
 .delta.up{color:var(--good-ink)} .delta.down{color:var(--critical)} .delta.flat{color:var(--muted)}
 .alerts{display:flex;flex-direction:column;gap:6px}
@@ -419,6 +422,7 @@ const I18N = {
  kw_title:["Keywords","키워드","关键词"], kw_sub:["Search Console queries, compared with the previous period, plus Google Trends exports.","Search Console 검색어(이전 기간 대비)와 Google 트렌드 내보내기 데이터.","Search Console 搜索词（与上一周期对比）以及 Google Trends 导出数据。"],
  site:["Site","사이트","网站"], load:["Load","불러오기","加载"], query:["Query","검색어","搜索词"], clicks:["Clicks","클릭","点击"], impressions:["Impressions","노출","展示"], ctr:["CTR","CTR","CTR"], position:["Position","순위","排名"], change:["Change","변화","变化"],
  kw_pick:["Tick up to 5 queries to chart them by day.","최대 5개 검색어를 선택하면 일별 차트를 그립니다.","勾选最多 5 个搜索词，按天绘制图表。"],
+ kw_sort_help:["Click a column title to sort; click again to reverse.","열 제목을 누르면 정렬되고, 다시 누르면 순서가 바뀝니다.","点击列标题排序，再点一次反向。"], kw_shown:["Showing {a} of {n} queries","검색어 {n}개 중 {a}개 표시","共 {n} 个搜索词，显示 {a} 个"],
  kw_chart:["Selected queries by day","선택한 검색어 일별 추이","所选搜索词每日趋势"], new_q:["new","신규","新"],
  no_gsc_sites:["No site has a Search Console property yet. Set one in Settings.","Search Console 속성이 지정된 사이트가 없습니다. 설정에서 지정하세요.","还没有网站设置 Search Console 资源，请在设置中选择。"],
  trends_title:["Google Trends","Google 트렌드","Google Trends"],
@@ -648,7 +652,7 @@ function dateRange(days){ const out=[]; const end=addDays(new Date(),-1); for(le
 
 // ---------------- state & routing ----------------
 let S = {}; let RUN = null; let METRICS_DATA = {}; let OPTIONS = null;
-const view = {pgSite:'', pgFilter:'all', auSite:'', metric:'gsc_clicks', range:28, siteMetric:'gsc_clicks', kwSite:'', kwRange:28, kwRows:null, kwSel:[], kwSeries:null, kwMetric:'clicks', trSel:null, overlay:false};
+const view = {pgSite:'', pgFilter:'all', auSite:'', metric:'gsc_clicks', range:28, siteMetric:'gsc_clicks', kwSite:'', kwRange:28, kwRows:null, kwSel:[], kwSeries:null, kwMetric:'clicks', kwSort:'impressions', kwDir:-1, trSel:null, overlay:false};
 try{ Object.assign(view, JSON.parse(localStorage.getItem('sm_view')||'{}')); }catch(e){}
 function saveView(){ try{ const {kwRows,kwSeries,...rest}=view; localStorage.setItem('sm_view', JSON.stringify(rest)); }catch(e){} }
 
@@ -1133,17 +1137,29 @@ function kwDates(){ const end = addDays(new Date(), -2); const out=[]; for(let i
 async function loadKw(){
   const el = $('#kwTable'); if(!el) return; el.innerHTML = `<div class="muted"><span class="spin"></span> ${t('loading')}</div>`;
   const d = kwDates();
-  try{ view.kwRows = await api(`/api/gsc/queries?site=${encodeURIComponent(view.kwSite)}&start=${d[0]}&end=${d[d.length-1]}&limit=200`); view.kwSel = view.kwSel.filter(q=>(view.kwRows.rows||[]).some(r=>r.keys[0]===q)); drawKwTable(); if(view.kwSel.length) loadKwSeries(); else { view.kwSeries=null; $('#kwChartCard').style.display='none'; } }
+  try{ view.kwRows = await api(`/api/gsc/queries?site=${encodeURIComponent(view.kwSite)}&start=${d[0]}&end=${d[d.length-1]}&limit=5000`); view.kwSel = view.kwSel.filter(q=>(view.kwRows.rows||[]).some(r=>r.keys[0]===q)); drawKwTable(); if(view.kwSel.length) loadKwSeries(); else { view.kwSeries=null; $('#kwChartCard').style.display='none'; } }
   catch(e){ el.innerHTML = esc(t('err',{e:e.message})); }
 }
+// Best direction first: most clicks / impressions / CTR, but position 1 before 100.
+const KW_FIRST_DIR = {query:1, clicks:-1, impressions:-1, ctr:-1, position:1};
+const KW_MAX_ROWS = 500;
+function sortKwRows(rows, key, dir){
+  const v = (r,k) => k==='query' ? r.keys[0] : r[k];
+  const cmp = (a,b,k) => k==='query' ? a.keys[0].localeCompare(b.keys[0], locale()) : v(a,k)-v(b,k);
+  // ties: more impressions, then better position, then name
+  return rows.slice().sort((a,b)=> dir*cmp(a,b,key) || b.impressions-a.impressions || a.position-b.position || cmp(a,b,'query'));
+}
 function drawKwTable(){
-  const el=$('#kwTable'); const rows = view.kwRows?.rows||[]; const prev = view.kwRows?.prev||{};
+  const el=$('#kwTable'); if(!KW_FIRST_DIR[view.kwSort]){ view.kwSort='impressions'; view.kwDir=-1; }
+  const all = view.kwRows?.rows||[]; const rows = sortKwRows(all, view.kwSort, view.kwDir).slice(0, KW_MAX_ROWS); const prev = view.kwRows?.prev||{};
   if(!rows.length){ el.innerHTML=`<div class="muted">${t('no_data')}</div>`; return; }
-  el.innerHTML = `<p class="small muted">${t('kw_pick')}</p><div class="tablewrap" style="max-height:440px;overflow-y:auto"><table><thead><tr><th></th><th title="${esc(t('tr_title'))}">★</th><th>${t('query')}</th><th class="num">${t('clicks')}</th><th class="num">${t('change')}</th><th class="num">${t('impressions')}</th><th class="num">${t('ctr')}</th><th class="num">${t('position')}</th></tr></thead><tbody>${rows.map(r=>{
+  const th = (k,num) => { const on = view.kwSort===k; return `<th${num?' class="num"':''}${on?` aria-sort="${view.kwDir>0?'ascending':'descending'}"`:''}><button class="thsort${on?' on':''}" data-ks="${k}">${t(k)}${on?(view.kwDir>0?' ↑':' ↓'):''}</button></th>`; };
+  el.innerHTML = `<p class="small muted">${t('kw_pick')} ${t('kw_sort_help')}${all.length>rows.length?` ${t('kw_shown',{a:rows.length,n:all.length})}`:''}</p><div class="tablewrap" style="max-height:440px;overflow-y:auto"><table><thead><tr><th></th><th title="${esc(t('tr_title'))}">★</th>${th('query')}${th('clicks',1)}<th class="num">${t('change')}</th>${th('impressions',1)}${th('ctr',1)}${th('position',1)}</tr></thead><tbody>${rows.map(r=>{
     const q=r.keys[0], p=prev[q]; let ch;
     if(!p) ch = `<span class="tag">${t('new_q')}</span>`; else if(p.clicks>0){ const pct=(r.clicks-p.clicks)/p.clicks*100; ch=`<span class="delta ${pct>0?'up':pct<0?'down':'flat'}">${pct>0?'▲':pct<0?'▼':''} ${fmtPct(pct)}</span>`; } else ch = r.clicks>0 ? `<span class="delta up">▲</span>` : '—';
     const tracked = (TRACKED.tracked||[]).includes(q);
     return `<tr><td><input type="checkbox" data-q="${esc(q)}" ${view.kwSel.includes(q)?'checked':''} aria-label="${esc(q)}"></td><td><button class="star ${tracked?'on':''}" data-star="${esc(q)}" title="${esc(t(tracked?'tr_remove':'tr_add'))}" aria-label="${esc(t(tracked?'tr_remove':'tr_add'))}">${tracked?'★':'☆'}</button></td><td>${esc(q)}</td><td class="num">${r.clicks.toLocaleString(locale())}</td><td class="num">${ch}</td><td class="num">${r.impressions.toLocaleString(locale())}</td><td class="num">${(r.ctr*100).toFixed(1)}%</td><td class="num">${r.position.toFixed(1)}${p&&Math.abs(p.position-r.position)>=0.05?`<span class="delta ${p.position>r.position?'up':p.position<r.position?'down':'flat'}">${p.position>r.position?'▲':p.position<r.position?'▼':''} ${Math.abs(p.position-r.position).toFixed(1)}</span>`:''}</td></tr>`; }).join('')}</tbody></table></div>`;
+  el.querySelectorAll('[data-ks]').forEach(b=>b.addEventListener('click', ()=>{ const k=b.dataset.ks; view.kwDir = view.kwSort===k ? -view.kwDir : KW_FIRST_DIR[k]; view.kwSort=k; saveView(); drawKwTable(); $(`[data-ks="${k}"]`,el)?.focus(); }));
   el.querySelectorAll('[data-star]').forEach(b=>b.addEventListener('click', ()=>setTracked(b.dataset.star, !b.classList.contains('on'))));
   el.querySelectorAll('input[data-q]').forEach(cb=>cb.addEventListener('change', ()=>{
     const q=cb.dataset.q; if(cb.checked){ if(view.kwSel.length>=5){ cb.checked=false; return; } view.kwSel.push(q); } else view.kwSel=view.kwSel.filter(x=>x!==q);
